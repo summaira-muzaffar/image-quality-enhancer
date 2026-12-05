@@ -13,6 +13,7 @@ from enhancer import (
     DEFAULT_OUTSCALE,
     MAX_SIDE,
     bgr_to_png_bytes,
+    enhance_faces,
     enhance_image,
     pil_to_bgr,
 )
@@ -39,15 +40,26 @@ uploaded = st.file_uploader(
 )
 use_sample = st.button("Use the sample image instead")
 
-pil_img = None
-file_name = "enhanced.png"
+# Persist the chosen image in session state: Streamlit reruns the
+# whole script on every button click, and a plain button is only True
+# in the rerun it was clicked in. Without this, clicking "Enhance
+# image" after "Use the sample image instead" loses the sample image
+# and the app silently resets to its initial state.
+if "pil_img" not in st.session_state:
+    st.session_state.pil_img = None
+    st.session_state.file_name = "enhanced.png"
 if uploaded is not None:
-    pil_img = Image.open(uploaded)
-    file_name = os.path.splitext(uploaded.name)[0] + "_enhanced.png"
+    st.session_state.pil_img = Image.open(uploaded)
+    st.session_state.file_name = (
+        os.path.splitext(uploaded.name)[0] + "_enhanced.png"
+    )
 elif use_sample:
     sample_path = os.path.join(HERE, "test_input.png")
-    pil_img = Image.open(sample_path)
-    file_name = "sample_enhanced.png"
+    st.session_state.pil_img = Image.open(sample_path)
+    st.session_state.file_name = "sample_enhanced.png"
+
+pil_img = st.session_state.pil_img
+file_name = st.session_state.file_name
 
 outscale = st.slider(
     "Output scale", min_value=1.0, max_value=4.0, value=DEFAULT_OUTSCALE,
@@ -59,8 +71,11 @@ face_enhance = st.checkbox(
     "Enhance faces too (GFPGAN)",
     value=False,
     help="Runs the pretrained GFPGAN face model after Real-ESRGAN. "
-    "Slower, and on first use it downloads about 350 MB of GFPGAN weights "
-    "plus face detection models. Best for photos with people in them.",
+    "Needs a GPU, or a machine with much more than 6 GB of RAM: on the "
+    "CPU box used for testing it ran out of memory on an 896x896 image. "
+    "If it fails, the app still shows the Real-ESRGAN result. "
+    "On first use it downloads about 350 MB of GFPGAN weights plus face "
+    "detection models.",
 )
 
 if pil_img is not None:
@@ -80,11 +95,23 @@ if pil_img is not None:
         img_bgr = pil_to_bgr(pil_img)
         with st.spinner("Enhancing on CPU, this takes about 25 seconds for a 256 pixel image..."):
             try:
-                output_bgr, seconds = enhance_image(img_bgr, outscale, face_enhance)
+                output_bgr, seconds = enhance_image(img_bgr, outscale)
             except Exception as exc:  # noqa: BLE001 - show the real error
                 st.error(f"Enhancement failed: {exc}")
                 st.stop()
         st.success(f"Done in {seconds:.1f} seconds.")
+        if face_enhance:
+            with st.spinner("Enhancing faces with GFPGAN..."):
+                try:
+                    output_bgr = enhance_faces(output_bgr, outscale)
+                    st.success("Face enhancement done.")
+                except Exception as exc:  # noqa: BLE001 - keep the good result
+                    st.warning(
+                        "Face enhancement failed on this machine "
+                        f"({exc}), so the Real-ESRGAN result below is "
+                        "shown instead. Face enhancement needs a GPU or "
+                        "much more RAM."
+                    )
         out_rgb = cv2.cvtColor(output_bgr, cv2.COLOR_BGR2RGB)
         oh, ow = output_bgr.shape[:2]
         st.write(f"Output: {ow} x {oh} pixels ({outscale}x)")
