@@ -118,10 +118,10 @@ if pil_img is not None:
         col1, col2 = st.columns(2)
         with col1:
             st.subheader("Input")
-            st.image(pil_img, use_container_width=True)
+            st.image(pil_img, use_column_width=True)
         with col2:
             st.subheader("Enhanced")
-            st.image(out_rgb, use_container_width=True)
+            st.image(out_rgb, use_column_width=True)
         st.download_button(
             "Download enhanced image (PNG)",
             data=bgr_to_png_bytes(output_bgr),
