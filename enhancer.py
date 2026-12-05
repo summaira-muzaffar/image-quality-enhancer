@@ -13,7 +13,9 @@ Runs on CPU. A 256x256 image takes about 25 seconds on this machine.
 Keep uploads small: the longest side is limited to 512 pixels.
 """
 import os
+import sys
 import time
+import types
 import urllib.request
 
 import cv2
@@ -22,7 +24,23 @@ import streamlit as st
 import torch
 from PIL import Image
 
-torch.set_num_threads(min(4, os.cpu_count() or 2))
+# Compatibility shim: basicsr 1.4.2 imports rgb_to_grayscale from
+# torchvision.transforms.functional_tensor, which was removed from
+# modern torchvision. Provide that module in memory before basicsr
+# is imported, so the deployed app works without patching the
+# installed package (patch_basicsr.py only runs locally).
+try:
+    import torchvision.transforms.functional as _functional
+
+    _shim = types.ModuleType("torchvision.transforms.functional_tensor")
+    _shim.rgb_to_grayscale = _functional.rgb_to_grayscale
+    sys.modules.setdefault(
+        "torchvision.transforms.functional_tensor", _shim
+    )
+except Exception:
+    pass
+
+torch.set_num_threads(2)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "models")
@@ -71,7 +89,7 @@ def get_upsampler():
     )
 
 
-def enhance_image(img_bgr, outscale, face_enhance):
+def enhance_image(img_bgr, outscale):
     """Run Real-ESRGAN on a BGR numpy image. Returns (output_bgr, seconds)."""
     upsampler = get_upsampler()
     h, w = img_bgr.shape[:2]
@@ -79,22 +97,35 @@ def enhance_image(img_bgr, outscale, face_enhance):
     upsampler.tile = 400 if max(h, w) > 256 else 0
     t0 = time.time()
     output, _ = upsampler.enhance(img_bgr, outscale=outscale)
-    if face_enhance:
-        from gfpgan import GFPGANer
-
-        ensure_model(GFPGAN_MODEL_PATH, GFPGAN_MODEL_URL, "GFPGANv1.3 weights")
-        face_enhancer = GFPGANer(
-            model_path=GFPGAN_MODEL_PATH,
-            upscale=outscale,
-            arch="clean",
-            channel_multiplier=2,
-            bg_upsampler=upsampler,
-            device="cpu",
-        )
-        _, _, output = face_enhancer.enhance(
-            output, has_aligned=False, only_center_face=False, paste_back=True
-        )
     return output, time.time() - t0
+
+
+def enhance_faces(upscaled_bgr, outscale):
+    """Run the GFPGAN face step on an already upscaled BGR image.
+
+    Returns the face-enhanced BGR image. This step is heavy: on the CPU
+    box used for testing it ran out of memory on an 896x896 image, so
+    callers must catch failures and fall back to the Real-ESRGAN output.
+    It needs a GPU, or a machine with much more RAM than 6 GB, to run
+    reliably.
+    """
+    from gfpgan import GFPGANer
+
+    upsampler = get_upsampler()
+    ensure_model(GFPGAN_MODEL_PATH, GFPGAN_MODEL_URL, "GFPGANv1.3 weights")
+    face_enhancer = GFPGANer(
+        model_path=GFPGAN_MODEL_PATH,
+        upscale=outscale,
+        arch="clean",
+        channel_multiplier=2,
+        bg_upsampler=upsampler,
+        device="cpu",
+    )
+    _, _, output = face_enhancer.enhance(
+        upscaled_bgr, has_aligned=False, only_center_face=False,
+        paste_back=True,
+    )
+    return output
 
 
 def pil_to_bgr(pil_img):
