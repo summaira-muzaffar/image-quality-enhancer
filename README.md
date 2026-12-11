@@ -1,4 +1,22 @@
-# Image Quality Enhancer
+<div align="center">
+
+<h1>Image Quality Enhancer</h1>
+
+**Turn a small, soft photo into a sharp 3.5 times larger one.**
+
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Real-ESRGAN](https://img.shields.io/badge/Real--ESRGAN-x4plus-6d28d9) [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-0891b2)](https://image-quality-enhancer.streamlit.app/)
+
+[Live Demo](https://image-quality-enhancer.streamlit.app/) · [How it works](#how-it-works) · [How to run it](#how-to-run-it)
+
+</div>
+
+> **Try it:** upload a photo at the [live demo](https://image-quality-enhancer.streamlit.app/) and compare before and after, side by side.
+
+### Sample input
+
+![Sample input, test_input.png](test_input.png)
+
+*The real sample file in this repo, `test_input.png`, 256 by 256 px. The test run turned it into an 896 by 896 px enhanced image.*
 
 Live demo: https://image-quality-enhancer.streamlit.app/
 
@@ -13,6 +31,17 @@ It is a Streamlit web app built around Real-ESRGAN.
 
 - Real-ESRGAN is a ready made model that sharpens and upscales photos.
 - Streamlit is a tool that turns a Python script into a web app.
+
+## How it works
+
+![Architecture](architecture.svg)
+
+- Upload a photo, a JPG or PNG, up to 512 px on the longest side, in the Streamlit app.
+- The app resizes it if needed, then sends it to Real-ESRGAN, a ready made model that sharpens photos.
+- The model in enhancer.py is RealESRGAN_x4plus, and it upscales the image by 3.5 times.
+- Face enhancement, if you turn it on, uses the pretrained GFPGAN model as well.
+- You compare the before and after side by side, then download the result as a PNG.
+- In the test run, the model loaded in 0.6 s and enhanced a 256 by 256 image in 26.2 s on CPU.
 
 ## Honest credit
 
